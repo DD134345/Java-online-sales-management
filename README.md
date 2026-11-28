@@ -1,66 +1,95 @@
-# FreshLink – Online Grocery Store
+# FreshLink – Online Fresh-Food Market
 
-Course project for **VGU – Object-Oriented Programming in Java**.
+Course project for **VGU – 61CSE215 Object-Oriented Programming in Java (WS2026)**.
+Lecturer: Dr. Tran Hong Ngoc.
 
-FreshLink is an online fresh-food market in the style of [Bách Hóa Xanh](https://www.bachhoaxanh.com/).
-Customers browse products by category, add them to a cart, order with a voucher, a delivery date and
-time slot, track the delivery, review what they bought and read recipes. Admins manage products,
-stock, vouchers, orders and users. All money is in Vietnamese Dong (VND).
+| Member | Student ID |
+|---|---|
+| Nguyễn Duy Đức Trọng | 104240045 |
+| Lý Bá Gia Bảo | 104240712 |
 
-## Tech stack
+FreshLink is a desktop application for an online fresh-food market in the style of
+[Bách Hóa Xanh](https://www.bachhoaxanh.com/). Customers browse products by category, search with a price
+filter, add products (or all ingredients of a recipe) to a cart, check out with a voucher, a delivery day,
+a time slot and a payment method, follow the delivery and review what they received.
+Admins manage orders, products, stock, vouchers and accounts. Shippers deliver the orders.
+All money is in Vietnamese đồng (VND).
+
+## Technology
 
 | | |
 |---|---|
-| Language | Java 21 |
-| UI | JavaFX or Swing (desktop) |
-| Database | PostgreSQL 15+ with plain JDBC (`PreparedStatement`, no ORM) |
-| Build | Maven, one project per tier |
-| Architecture | MVC 3-tier: UI/UX → Controller → Database |
+| Language | Java 21 (plain classes, no framework) |
+| GUI | Swing |
+| Database | PostgreSQL 15/16, plain JDBC (`PreparedStatement`), SQL written by hand, no ORM |
+| Build | Maven (one module per tier) |
+| Tests | JUnit 5 (32 tests on a separate test database) |
+| Architecture | MVC 3-tier: **UI/UX → Controller → Database** |
 
-## Project structure and owners
+## Project structure
 
 ```
 Java-online-sales-management/
-├── Database/     SQL tables, sample data, model classes, DAO classes      → Nguyễn Duy Đức Trọng
-├── Controller/   business rules (login, cart, checkout, roles, …)         → Controller member
-└── UI/UX/        screens                                                   → UI/UX member
+├── pom.xml          builds the three tiers in order
+├── run.bat          builds (first time) and starts the application on Windows
+├── Database/        tier 3: SQL files, model classes, DAO classes (all SQL is here)
+├── Controller/      tier 2: business rules, login/session, validation, prices, roles
+└── UI/UX/           tier 1: Swing windows; talks only to the Controller tier
 ```
 
-Each tier only talks to the tier next to it: UI/UX calls Controller, Controller calls Database.
+Each tier only uses the tier next to it. `UI/UX` never calls a DAO or JDBC
+(checked by `UI/UX/src/test/java/freshlink/ui/TierRuleTest.java`).
 
-| Tier | Status | Guide |
+## How to run
+
+Needed: **JDK 21**, **Maven 3.9+**, **PostgreSQL 15 or 16**.
+
+1. Create the two databases (once):
+   ```
+   createdb -U postgres freshlink
+   createdb -U postgres freshlink_test
+   ```
+2. Copy `Database/src/main/resources/db.properties.example` to `db.properties` (same folder) and write your
+   PostgreSQL password into it. `db.properties` is in `.gitignore`, so the password is never committed.
+3. Build and start:
+   ```
+   mvn install -DskipTests
+   java -jar UI/UX/target/FreshLink.jar
+   ```
+   or on Windows just double-click **`run.bat`**.
+
+If the database cannot be reached, or the tables do not exist yet, the application opens the
+**database settings** window first: type the password, press *Lưu và kiểm tra*, then *Tạo dữ liệu mẫu*
+(creates all tables and the sample data). The settings are saved in `db.properties` next to the program.
+
+To (re)create the sample data from the command line: `mvn -f Database/pom.xml compile exec:java`.
+
+### Demo accounts
+
+| Role | Username | Password |
 |---|---|---|
-| Database | Done: 12 tables, sample data, 7 DAOs, 10 tests | [`Database/README.md`](Database/README.md) |
-| Controller | To do (starter `pom.xml` and `PasswordUtil` ready) | [`Controller/README.md`](Controller/README.md) |
-| UI/UX | To do | [`UI/UX/README.md`](UI/UX/README.md) |
+| Customer | `lan.nguyen` (also `minh.tran`, `hoa.le`) | `Fresh@123` |
+| Admin | `admin` | `Admin@123` |
+| Shipper | `shipper1`, `shipper2` | `Ship@123` |
 
-## Getting started
+Vouchers to try: `FRESH50K` (50.000đ off from 300.000đ), `TUOINGON10` (10%, max 30.000đ, from 150.000đ),
+`GIAM15K`; `TET2026` is expired and `VIP100K` has no uses left.
 
-Needed: JDK 21, Maven 3.9+, PostgreSQL 15+ (and IntelliJ IDEA).
+## Tests
 
-```bash
-# 1. Create the databases
-createdb -U postgres freshlink
-createdb -U postgres freshlink_test
-
-# 2. Database settings (db.properties is not committed, so your password stays private)
-cp Database/src/main/resources/db.properties.example Database/src/main/resources/db.properties
-#    → open db.properties and write your PostgreSQL password
-
-# 3. Create the tables and sample data
-mvn -f Database/pom.xml compile exec:java
-
-# 4. Build the tiers in order (each one installs itself for the next)
-mvn -f Database/pom.xml install
-mvn -f Controller/pom.xml install
+```
+mvn install          # runs all 32 tests (needs the database freshlink_test)
 ```
 
-Demo accounts: `admin` / `Admin@123` (admin), `lan.nguyen` / `Fresh@123` (customer).
+* `Database/src/test/.../DatabaseTest.java` – 13 tests of the DAO classes (transaction, rollback, stock, …)
+* `Controller/src/test/.../ControllerTest.java` – 18 tests of the business rules (login, cart, checkout, roles, …)
+* `UI/UX/src/test/.../TierRuleTest.java` – the GUI does not use the Database tier
 
-## Team workflow
+## Main functions
 
-1. `git pull` on `main` before you start.
-2. Create a branch for your task: `database/...`, `controller/...` or `ui/...`.
-3. Commit small steps with clear messages, push the branch, open a Pull Request.
-4. Another member reviews, then merge into `main`. Nobody pushes straight to `main`.
-5. Only change your own tier's folder. Need something from another tier? Open an issue or ask its owner.
+| Role | Functions |
+|---|---|
+| Guest | create an account, log in |
+| Customer | category menu, hot deals, search (keyword, category, price), product details and reviews, cart, voucher, checkout (address, day, time slot, COD / card / MoMo / ZaloPay), order history, delivery timeline, cancel, receipt as `.txt`, review delivered products, recipes "Hôm nay ăn gì?" with "add all ingredients to cart", profile, password, address book |
+| Admin | orders (filter by status, next step, cancel, assign a shipper), products (add, edit, add stock, hide/show, low-stock list), vouchers (add, on/off), users (search, lock/unlock) |
+| Shipper | assigned orders, "picked up", "delivered" (cash orders become paid), "failed" with a reason |
