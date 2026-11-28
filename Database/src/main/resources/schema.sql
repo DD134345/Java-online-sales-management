@@ -4,7 +4,7 @@
 DROP TABLE IF EXISTS recipe_ingredients, recipes, reviews, order_tracking, order_items, orders,
     vouchers, cart_items, products, categories, addresses, users CASCADE;
 
--- Customers and admins
+-- Accounts: customers, admins and delivery drivers (shippers)
 CREATE TABLE users (
     user_id       SERIAL PRIMARY KEY,
     username      VARCHAR(50)  NOT NULL UNIQUE,
@@ -13,7 +13,7 @@ CREATE TABLE users (
     full_name     VARCHAR(100) NOT NULL,
     email         VARCHAR(100),
     phone         VARCHAR(10)  NOT NULL UNIQUE,
-    role          VARCHAR(10)  NOT NULL DEFAULT 'CUSTOMER' CHECK (role IN ('CUSTOMER', 'ADMIN')),
+    role          VARCHAR(10)  NOT NULL DEFAULT 'CUSTOMER' CHECK (role IN ('CUSTOMER', 'ADMIN', 'SHIPPER')),
     active        BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
 );
@@ -99,6 +99,7 @@ CREATE TABLE orders (
     status           VARCHAR(15)  NOT NULL DEFAULT 'PENDING'
                      CHECK (status IN ('PENDING', 'CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED', 'CANCELLED')),
     note             VARCHAR(255),
+    shipper_id       INT REFERENCES users(user_id),   -- NULL until the admin gives the order to a shipper
     created_at       TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 
