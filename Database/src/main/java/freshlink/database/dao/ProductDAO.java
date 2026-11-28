@@ -8,73 +8,60 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
-import java.util.List;
 
-/** SQL for the categories and products tables. */
-public class ProductDAO {
+/** SQL for the tables categories and products. */
+public class ProductDAO implements DAO<Product>, Searchable<Product> {
 
-    // ===================== Categories =====================
+    // ===================== categories =====================
 
-    /** Main categories (no parent), for the menu. */
-    public List<Category> getMainCategories() throws SQLException {
-        return getCategories("SELECT * FROM categories WHERE parent_id IS NULL ORDER BY category_id", null);
-    }
-
-    public List<Category> getSubCategories(int parentId) throws SQLException {
-        return getCategories("SELECT * FROM categories WHERE parent_id = ? ORDER BY category_id", parentId);
-    }
-
-    public int addCategory(String name, Integer parentId) throws SQLException {
-        String sql = "INSERT INTO categories (name, parent_id) VALUES (?, ?) RETURNING category_id";
+    /** All categories as a tree: each main category followed by its sub-categories. */
+    public ArrayList<Category> getCategories() throws SQLException {
+        String sql = "SELECT * FROM categories ORDER BY COALESCE(parent_id, category_id), parent_id NULLS FIRST, category_id";
+        ArrayList<Category> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, name);
-            ps.setObject(2, parentId);
-            ResultSet rs = ps.executeQuery();
-            rs.next();
-            return rs.getInt("category_id");
-        }
-    }
-
-    private List<Category> getCategories(String sql, Integer parentId) throws SQLException {
-        List<Category> list = new ArrayList<>();
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            if (parentId != null) {
-                ps.setInt(1, parentId);
-            }
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
-                list.add(new Category(rs.getInt("category_id"),
-                        rs.getObject("parent_id", Integer.class), rs.getString("name")));
+                Integer parentId = (Integer) rs.getObject("parent_id");
+                list.add(new Category(rs.getInt("category_id"), parentId, rs.getString("name")));
             }
         }
         return list;
     }
 
-    // ===================== Products =====================
-
-    /** Admin: every product, including hidden ones. */
-    public List<Product> getAllProducts() throws SQLException {
-        return getProducts("SELECT * FROM products ORDER BY product_id");
-    }
-
-    public Product getProductById(int productId) throws SQLException {
-        String sql = "SELECT * FROM products WHERE product_id = ?";
+    public int addCategory(Integer parentId, String name) throws SQLException {
+        String sql = "INSERT INTO categories (parent_id, name) VALUES (?, ?) RETURNING category_id";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, productId);
+            ps.setObject(1, parentId, Types.INTEGER);
+            ps.setString(2, name);
             ResultSet rs = ps.executeQuery();
-            return rs.next() ? toProduct(rs) : null;
+            rs.next();
+            return rs.getInt(1);
         }
     }
 
-    /** Products of a category. For a main category this also includes its sub-categories. */
-    public List<Product> getProductsByCategory(int categoryId) throws SQLException {
-        String sql = "SELECT * FROM products WHERE active AND (category_id = ? "
-                + "OR category_id IN (SELECT category_id FROM categories WHERE parent_id = ?)) ORDER BY name";
-        List<Product> list = new ArrayList<>();
+    // ===================== products: read =====================
+
+    @Override
+    public Product findById(int id) throws SQLException {
+        ArrayList<Product> list = query("SELECT * FROM products WHERE product_id = ?", id);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    /** All products, also the hidden ones (for the admin). */
+    @Override
+    public ArrayList<Product> findAll() throws SQLException {
+        return query("SELECT * FROM products ORDER BY product_id", null);
+    }
+
+    /** Products of a category; for a main category also the products of its sub-categories. */
+    public ArrayList<Product> findByCategory(int categoryId) throws SQLException {
+        String sql = "SELECT * FROM products WHERE active AND (category_id = ? OR category_id IN "
+                + "(SELECT category_id FROM categories WHERE parent_id = ?)) ORDER BY name";
+        ArrayList<Product> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, categoryId);
@@ -87,13 +74,32 @@ public class ProductDAO {
         return list;
     }
 
-    /** Search by name, not case-sensitive. */
-    public List<Product> searchProducts(String keyword) throws SQLException {
-        String sql = "SELECT * FROM products WHERE active AND LOWER(name) LIKE LOWER(?) ORDER BY name";
-        List<Product> list = new ArrayList<>();
+    /** Products for sale whose name or origin contains the keyword. */
+    @Override
+    public ArrayList<Product> search(String keyword) throws SQLException {
+        return search(keyword, 0, 0, Long.MAX_VALUE);
+    }
+
+    /**
+     * Overloaded search with filters: categoryId 0 = every category,
+     * the final price must be between minPrice and maxPrice.
+     */
+    public ArrayList<Product> search(String keyword, int categoryId, long minPrice, long maxPrice) throws SQLException {
+        String sql = "SELECT * FROM products WHERE active AND (name ILIKE ? OR origin ILIKE ?) "
+                + "AND COALESCE(sale_price, price) BETWEEN ? AND ? "
+                + "AND (? = 0 OR category_id = ? OR category_id IN (SELECT category_id FROM categories WHERE parent_id = ?)) "
+                + "ORDER BY name";
+        String like = "%" + keyword.trim() + "%";
+        ArrayList<Product> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, "%" + keyword.trim() + "%");
+            ps.setString(1, like);
+            ps.setString(2, like);
+            ps.setLong(3, minPrice);
+            ps.setLong(4, maxPrice);
+            ps.setInt(5, categoryId);
+            ps.setInt(6, categoryId);
+            ps.setInt(7, categoryId);
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
                 list.add(toProduct(rs));
@@ -102,71 +108,45 @@ public class ProductDAO {
         return list;
     }
 
-    /** "Khuyen mai hot": products on sale, biggest discount first. */
-    public List<Product> getSaleProducts() throws SQLException {
-        return getProducts("SELECT * FROM products WHERE active AND sale_price IS NOT NULL "
-                + "ORDER BY (price - sale_price) * 1.0 / price DESC");
+    /** "Khuyến mãi hot": products on sale, biggest discount first. */
+    public ArrayList<Product> getSaleProducts() throws SQLException {
+        return query("SELECT * FROM products WHERE active AND sale_price IS NOT NULL "
+                + "ORDER BY (price - sale_price) * 1.0 / price DESC", null);
     }
 
-    /** Admin warning: products with stock at or below the limit. */
-    public List<Product> getLowStockProducts(int limit) throws SQLException {
-        String sql = "SELECT * FROM products WHERE active AND stock <= ? ORDER BY stock";
-        List<Product> list = new ArrayList<>();
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, limit);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                list.add(toProduct(rs));
-            }
-        }
-        return list;
+    /** Products with at most this many left (for the admin's low-stock warning). */
+    public ArrayList<Product> getLowStock(int limit) throws SQLException {
+        return query("SELECT * FROM products WHERE stock <= ? ORDER BY stock, name", limit);
     }
 
-    public int addProduct(Product p) throws SQLException {
-        String sql = "INSERT INTO products (category_id, name, unit, price, sale_price, stock, origin, "
-                + "description, image_url, voucher_eligible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING product_id";
+    // ===================== products: write =====================
+
+    public int insert(Product p) throws SQLException {
+        String sql = "INSERT INTO products (category_id, name, unit, price, sale_price, stock, origin, description, "
+                + "voucher_eligible, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING product_id";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, p.categoryId());
-            ps.setString(2, p.name());
-            ps.setString(3, p.unit());
-            ps.setLong(4, p.price());
-            ps.setObject(5, p.salePrice());
-            ps.setInt(6, p.stock());
-            ps.setString(7, p.origin());
-            ps.setString(8, p.description());
-            ps.setString(9, p.imageUrl());
-            ps.setBoolean(10, p.voucherEligible());
+            setProduct(ps, p);
             ResultSet rs = ps.executeQuery();
             rs.next();
-            return rs.getInt("product_id");
+            int id = rs.getInt(1);
+            p.setProductId(id);
+            return id;
         }
     }
 
-    public boolean updateProduct(Product p) throws SQLException {
-        String sql = "UPDATE products SET category_id = ?, name = ?, unit = ?, price = ?, sale_price = ?, "
-                + "stock = ?, origin = ?, description = ?, image_url = ?, voucher_eligible = ?, active = ? "
-                + "WHERE product_id = ?";
+    public boolean update(Product p) throws SQLException {
+        String sql = "UPDATE products SET category_id = ?, name = ?, unit = ?, price = ?, sale_price = ?, stock = ?, "
+                + "origin = ?, description = ?, voucher_eligible = ?, active = ? WHERE product_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, p.categoryId());
-            ps.setString(2, p.name());
-            ps.setString(3, p.unit());
-            ps.setLong(4, p.price());
-            ps.setObject(5, p.salePrice());
-            ps.setInt(6, p.stock());
-            ps.setString(7, p.origin());
-            ps.setString(8, p.description());
-            ps.setString(9, p.imageUrl());
-            ps.setBoolean(10, p.voucherEligible());
-            ps.setBoolean(11, p.active());
-            ps.setInt(12, p.productId());
-            return ps.executeUpdate() > 0;
+            setProduct(ps, p);
+            ps.setInt(11, p.getProductId());
+            return ps.executeUpdate() == 1;
         }
     }
 
-    /** Admin: add stock (positive number) or remove stock (negative). Stock cannot go below 0. */
+    /** Adds (amount > 0) or removes (amount < 0) stock. Fails if the stock would become negative. */
     public boolean changeStock(int productId, int amount) throws SQLException {
         String sql = "UPDATE products SET stock = stock + ? WHERE product_id = ? AND stock + ? >= 0";
         try (Connection conn = DBConnection.getConnection();
@@ -174,14 +154,30 @@ public class ProductDAO {
             ps.setInt(1, amount);
             ps.setInt(2, productId);
             ps.setInt(3, amount);
-            return ps.executeUpdate() > 0;
+            return ps.executeUpdate() == 1;
         }
     }
 
-    private List<Product> getProducts(String sql) throws SQLException {
-        List<Product> list = new ArrayList<>();
+    /** Shows (true) or hides (false) a product in the shop. */
+    public boolean setActive(int productId, boolean active) throws SQLException {
+        String sql = "UPDATE products SET active = ? WHERE product_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBoolean(1, active);
+            ps.setInt(2, productId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    // ===================== helpers =====================
+
+    private ArrayList<Product> query(String sql, Object param) throws SQLException {
+        ArrayList<Product> list = new ArrayList<>();
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (param != null) {
+                ps.setObject(1, param);
+            }
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
                 list.add(toProduct(rs));
@@ -190,10 +186,23 @@ public class ProductDAO {
         return list;
     }
 
-    private Product toProduct(ResultSet rs) throws SQLException {
+    private static void setProduct(PreparedStatement ps, Product p) throws SQLException {
+        ps.setInt(1, p.getCategoryId());
+        ps.setString(2, p.getName());
+        ps.setString(3, p.getUnit());
+        ps.setLong(4, p.getPrice());
+        ps.setObject(5, p.getSalePrice(), Types.BIGINT);
+        ps.setInt(6, p.getStock());
+        ps.setString(7, p.getOrigin());
+        ps.setString(8, p.getDescription());
+        ps.setBoolean(9, p.isVoucherEligible());
+        ps.setBoolean(10, p.isActive());
+    }
+
+    private static Product toProduct(ResultSet rs) throws SQLException {
+        Long salePrice = (Long) rs.getObject("sale_price");
         return new Product(rs.getInt("product_id"), rs.getInt("category_id"), rs.getString("name"),
-                rs.getString("unit"), rs.getLong("price"), rs.getObject("sale_price", Long.class),
-                rs.getInt("stock"), rs.getString("origin"), rs.getString("description"),
-                rs.getString("image_url"), rs.getBoolean("voucher_eligible"), rs.getBoolean("active"));
+                rs.getString("unit"), rs.getLong("price"), salePrice, rs.getInt("stock"), rs.getString("origin"),
+                rs.getString("description"), rs.getBoolean("voucher_eligible"), rs.getBoolean("active"));
     }
 }

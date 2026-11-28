@@ -8,22 +8,29 @@ import freshlink.database.dao.ReviewDAO;
 import freshlink.database.dao.UserDAO;
 import freshlink.database.dao.VoucherDAO;
 import freshlink.database.model.Address;
+import freshlink.database.model.Admin;
+import freshlink.database.model.CartItem;
+import freshlink.database.model.Customer;
 import freshlink.database.model.Order;
+import freshlink.database.model.OrderItem;
+import freshlink.database.model.OrderStatus;
+import freshlink.database.model.PaymentMethod;
+import freshlink.database.model.PercentVoucher;
 import freshlink.database.model.Product;
 import freshlink.database.model.Review;
+import freshlink.database.model.Shipper;
 import freshlink.database.model.User;
+import freshlink.database.model.Voucher;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
-import java.util.List;
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Tests all DAOs on the test database (freshlink_test).
- * The database is reset with schema.sql + seed.sql before every test.
- */
+/** Tests of the Database tier on the test database freshlink_test (sample data is loaded before each test). */
 class DatabaseTest {
 
     private final UserDAO userDAO = new UserDAO();
@@ -34,134 +41,162 @@ class DatabaseTest {
     private final ReviewDAO reviewDAO = new ReviewDAO();
     private final RecipeDAO recipeDAO = new RecipeDAO();
 
-    @BeforeEach
-    void resetDatabase() throws Exception {
+    @BeforeAll
+    static void useTestDatabase() {
         DBConnection.useTestDatabase();
+    }
+
+    @BeforeEach
+    void resetData() throws Exception {
         DBSetup.run();
     }
 
-    /** Checkout info for Tran Van Minh (user 3). */
-    private Order checkoutInfo() {
-        return new Order(0, 3, "Trần Văn Minh", "0987654321", "88 Phan Xích Long, Phú Nhuận, TP. Hồ Chí Minh",
-                LocalDate.now().plusDays(1), "18:00-20:00", null, 0, 0, 0, 0,
-                "BANK_CARD", null, null, null, null);
+    @Test
+    void usersBecomeTheRightSubclass() throws Exception {
+        assertTrue(userDAO.findByUsername("admin") instanceof Admin);
+        assertTrue(userDAO.findByUsername("LAN.NGUYEN") instanceof Customer);
+        assertTrue(userDAO.findByUsername("shipper1") instanceof Shipper);
+        assertNull(userDAO.findByUsername("nobody"));
+        assertEquals(2, userDAO.findByRole("SHIPPER").size());
+        assertEquals(6, userDAO.findAll().size());
     }
 
     @Test
-    void findUserForLogin() throws Exception {
-        assertEquals("ADMIN", userDAO.getUserByUsername("Admin").role());
-        assertNull(userDAO.getUserByUsername("nobody"));
+    void insertUserAndLockIt() throws Exception {
+        User u = new Customer(0, "test.user", "h", "s", "Test User", null, "0911111111", true);
+        int id = userDAO.insert(u);
+        assertEquals("CUSTOMER", userDAO.findById(id).getRole());
+        assertTrue(userDAO.phoneExists("0911111111"));
+        assertTrue(userDAO.setActive(id, false));
+        assertFalse(userDAO.findById(id).isActive());
+        assertEquals(1, userDAO.search("test.u").size());
     }
 
     @Test
-    void registerUserAndAddresses() throws Exception {
-        int userId = userDAO.addUser(new User(0, "an.pham", "hash", "salt", "Phạm Văn An",
-                null, "0901112223", null, true, null));
-        assertEquals("CUSTOMER", userDAO.getUserById(userId).role());
-
-        int first = userDAO.addAddress(new Address(0, userId, "Phạm Văn An", "0901112223",
-                "1 Lê Lợi", "Phường Bến Nghé", "Quận 1", "TP. Hồ Chí Minh", false));
-        int second = userDAO.addAddress(new Address(0, userId, "Phạm Văn An", "0901112223",
-                "2 Lê Lợi", "Phường Bến Nghé", "Quận 1", "TP. Hồ Chí Minh", false));
-        assertTrue(userDAO.getAddresses(userId).get(0).isDefault());   // first address is the default
-        assertEquals(first, userDAO.getAddresses(userId).get(0).addressId());
-
-        userDAO.setDefaultAddress(userId, second);
-        assertEquals(second, userDAO.getAddresses(userId).get(0).addressId());
-        assertEquals(1, userDAO.getAddresses(userId).stream().filter(a -> a.isDefault()).count());
+    void addressesKeepOneDefault() throws Exception {
+        ArrayList<Address> list = userDAO.getAddresses(2);
+        assertEquals(2, list.size());
+        assertTrue(list.get(0).isDefault());
+        int second = list.get(1).getAddressId();
+        userDAO.setDefaultAddress(2, second);
+        assertEquals(second, userDAO.getAddresses(2).get(0).getAddressId());
+        assertFalse(userDAO.deleteAddress(3, second));   // another user cannot delete it
+        assertTrue(userDAO.deleteAddress(2, second));
     }
 
     @Test
-    void productsAndCategories() throws Exception {
-        assertEquals(6, productDAO.getMainCategories().size());
-        assertEquals(9, productDAO.getProductsByCategory(1).size()); // includes sub-categories
-        assertEquals(2, productDAO.searchProducts("cà").size());      // Cà chua, Cà rốt
-        Product best = productDAO.getSaleProducts().get(0);
-        assertEquals("Táo Envy New Zealand", best.name());
-        assertEquals(25, best.getDiscountPercent());
-        assertFalse(productDAO.changeStock(33, -1));                  // stock cannot go below 0
+    void productsCategoriesAndSearch() throws Exception {
+        assertEquals(22, productDAO.getCategories().size());
+        assertTrue(productDAO.getCategories().get(0).isMainCategory());
+        assertEquals(9, productDAO.findByCategory(1).size());          // main category 1 = 4 sub-categories
+        assertEquals(1, productDAO.search("ST25").size());
+        assertEquals(3, productDAO.search("", 7, 0, Long.MAX_VALUE).size()); // Thịt heo
+        assertFalse(productDAO.getSaleProducts().isEmpty());
+        assertEquals(33, productDAO.getLowStock(0).get(0).getProductId());   // snack has 0 left
     }
 
     @Test
-    void cartAddsUpQuantity() throws Exception {
-        cartDAO.addToCart(4, 1, 1);
-        cartDAO.addToCart(4, 1, 2);
-        assertEquals(3, cartDAO.getCart(4).get(0).quantity());
-        assertEquals(45_900, cartDAO.getCart(4).get(0).price());     // sale price
+    void insertUpdateAndStock() throws Exception {
+        Product p = new Product(0, 11, "Rau dền", "Bó 300g", 10000, null, 5, "Việt Nam", null, true, true);
+        int id = productDAO.insert(p);
+        assertEquals("Rau dền", productDAO.findById(id).getName());
+        assertTrue(productDAO.changeStock(id, 10));
+        assertFalse(productDAO.changeStock(id, -100));                // would be negative
+        assertEquals(15, productDAO.findById(id).getStock());
+        assertTrue(productDAO.setActive(id, false));
+        assertTrue(productDAO.search("Rau dền").isEmpty());           // hidden products are not found
     }
 
     @Test
-    void placeOrderWithVoucher() throws Exception {
-        cartDAO.addToCart(3, 4, 2);   // Thăn bò 2 x 119.000
-        cartDAO.addToCart(3, 20, 1);  // Táo Envy 119.000 (clearance: voucher does not apply)
-
-        Order order = orderDAO.placeOrder(checkoutInfo(), "tuoingon10");
-
-        assertEquals(357_000, order.subtotal());
-        assertEquals(23_800, order.discount());                       // 10% of 238.000 only
-        assertEquals(333_200, order.total());
-        assertEquals("PENDING", order.status());
-        assertEquals(2, orderDAO.getOrderItems(order.orderId()).size());
-        assertEquals(28, productDAO.getProductById(4).stock());
-        assertEquals(2, voucherDAO.getVoucherByCode("TUOINGON10").usedCount());
+    void cartAddsQuantities() throws Exception {
+        cartDAO.addToCart(3, 1, 2);
+        cartDAO.addToCart(3, 1, 1);
+        assertEquals(3, cartDAO.getQuantity(3, 1));
+        ArrayList<CartItem> cart = cartDAO.getCart(3);
+        assertEquals(1, cart.size());
+        assertEquals(45900 * 3, cart.get(0).getLineTotal());          // sale price is used
+        cartDAO.clear(3);
         assertTrue(cartDAO.getCart(3).isEmpty());
     }
 
     @Test
-    void outOfStockCancelsWholeCheckout() throws Exception {
-        cartDAO.addToCart(3, 21, 2);
-        cartDAO.addToCart(3, 33, 1);  // out of stock
-        assertThrows(IllegalStateException.class, () -> orderDAO.placeOrder(checkoutInfo(), null));
-        assertEquals(45, productDAO.getProductById(21).stock());      // nothing was taken
-        assertEquals(2, cartDAO.getCart(3).size());                   // cart is still there
+    void vouchersArePercentOrFixed() throws Exception {
+        Voucher v = voucherDAO.findByCode("tuoingon10");
+        assertTrue(v instanceof PercentVoucher);
+        assertEquals(20000, v.getDiscount(200000));                   // 10%
+        assertEquals(30000, v.getDiscount(900000));                   // at most 30.000đ
+        assertEquals(50000, voucherDAO.findByCode("FRESH50K").getDiscount(300000));
+        assertNotNull(voucherDAO.findByCode("TET2026").check(100000));  // expired
+        assertNotNull(voucherDAO.findByCode("VIP100K").check(600000));  // no uses left
     }
 
     @Test
-    void invalidVouchersAreRejected() throws Exception {
-        cartDAO.addToCart(3, 21, 3);
-        assertThrows(IllegalArgumentException.class, () -> orderDAO.placeOrder(checkoutInfo(), "TET2026")); // expired
-        assertThrows(IllegalArgumentException.class, () -> orderDAO.placeOrder(checkoutInfo(), "VIP100K")); // used up
-        assertThrows(IllegalArgumentException.class, () -> orderDAO.placeOrder(checkoutInfo(), "NOPE"));    // unknown
+    void placeOrderIsOneTransaction() throws Exception {
+        cartDAO.addToCart(4, 21, 1);   // Gạo ST25, stock 45
+        ArrayList<OrderItem> items = new ArrayList<>();
+        for (CartItem c : cartDAO.getCart(4)) {
+            items.add(new OrderItem(c));
+        }
+        Order o = new Order(4, "Lê Thị Hoa", "0933221100", "Bình Dương", LocalDate.now().plusDays(1),
+                "08:00-10:00", PaymentMethod.COD, null);
+        o.setAmounts(185000, 0, 15000);
+        int id = orderDAO.placeOrder(o, items);
+        Order saved = orderDAO.findById(id);
+        assertEquals(200000, saved.getTotal());
+        assertEquals(OrderStatus.PENDING, saved.getStatus());
+        assertEquals(44, productDAO.findById(21).getStock());
+        assertTrue(cartDAO.getCart(4).isEmpty());
+        assertEquals(1, orderDAO.getTracking(id).size());
     }
 
     @Test
-    void cancelOrderGivesStockBack() throws Exception {
-        cartDAO.addToCart(3, 21, 2);
-        Order order = orderDAO.placeOrder(checkoutInfo(), "FRESH50K");
-        orderDAO.updatePaymentStatus(order.orderId(), "PAID");
-
-        assertTrue(orderDAO.updateStatus(order.orderId(), "CANCELLED", "Khách đổi ý"));
-
-        assertEquals(45, productDAO.getProductById(21).stock());
-        assertEquals(1, voucherDAO.getVoucherByCode("FRESH50K").usedCount());
-        assertEquals("REFUNDED", orderDAO.getOrderById(order.orderId()).paymentStatus());
+    void notEnoughStockSavesNothing() throws Exception {
+        int ordersBefore = orderDAO.findAll().size();
+        ArrayList<OrderItem> items = new ArrayList<>();
+        items.add(new OrderItem(0, 0, 4, "Thăn bò Úc", 119000, 1000));   // only 30 left
+        Order o = new Order(2, "Lan", "0912345678", "Q7", LocalDate.now(), "08:00-10:00", PaymentMethod.MOMO, null);
+        o.setAmounts(119000000, 0, 0);
+        assertThrows(CheckoutException.class, () -> orderDAO.placeOrder(o, items));
+        assertEquals(ordersBefore, orderDAO.findAll().size());          // rollback
+        assertEquals(30, productDAO.findById(4).getStock());
     }
 
     @Test
-    void deliveryStepsThenReview() throws Exception {
-        int orderId = 4; // Lê Thị Hoa, PENDING, cash on delivery, contains Trứng gà ta (product 8)
-        assertFalse(orderDAO.updateStatus(orderId, "DELIVERED", null)); // cannot skip steps
-        assertFalse(reviewDAO.addReview(new Review(0, 8, 4, null, 5, "Ngon", null)));
-
-        orderDAO.updateStatus(orderId, "CONFIRMED", null);
-        orderDAO.updateStatus(orderId, "PACKING", null);
-        orderDAO.updateStatus(orderId, "SHIPPING", null);
-        orderDAO.updateStatus(orderId, "DELIVERED", null);
-
-        assertEquals("PAID", orderDAO.getOrderById(orderId).paymentStatus());
-        assertEquals(5, orderDAO.getTracking(orderId).size());
-        assertTrue(reviewDAO.addReview(new Review(0, 8, 4, null, 4, "Trứng tươi", null)));
-        assertTrue(reviewDAO.addReview(new Review(0, 8, 4, null, 5, "Rất tươi", null))); // replaces old review
-        assertEquals(1, reviewDAO.getReviews(8).size());
-        assertEquals(5.0, reviewDAO.getAverageRating(8));
+    void cancelGivesStockBack() throws Exception {
+        Order o = orderDAO.findById(4);                                 // PENDING, 1 x Trứng gà ta
+        int stock = productDAO.findById(8).getStock();
+        orderDAO.updateStatus(o, OrderStatus.CANCELLED, "Khách hủy");
+        assertEquals(OrderStatus.CANCELLED, orderDAO.findById(4).getStatus());
+        assertEquals(stock + 1, productDAO.findById(8).getStock());
     }
 
     @Test
-    void recipes() throws Exception {
-        assertEquals(4, recipeDAO.getAllRecipes().size());
-        assertEquals(3, recipeDAO.getRecipesByProduct(25).size()); // recipes using Nước mắm
+    void deliveringCodMarksPaidAndShipperList() throws Exception {
+        assertEquals(2, orderDAO.findByShipper(5).size());              // orders 3 and 6
+        Order o = orderDAO.findById(6);
+        orderDAO.updateStatus(o, OrderStatus.PACKING, null);
+        orderDAO.updateStatus(orderDAO.findById(6), OrderStatus.SHIPPING, null);
+        orderDAO.updateStatus(orderDAO.findById(6), OrderStatus.DELIVERED, null);
+        assertEquals("PAID", orderDAO.findById(6).getPaymentStatus());
+        assertTrue(orderDAO.assignShipper(4, 6));
+        assertEquals(6, orderDAO.findById(4).getShipperId());
+    }
+
+    @Test
+    void reviewsOnlyAfterDelivery() throws Exception {
+        assertFalse(reviewDAO.canReview(2, 1));      // already reviewed
+        assertTrue(reviewDAO.canReview(2, 25));      // delivered, not reviewed yet
+        assertFalse(reviewDAO.canReview(4, 8));      // order not delivered
+        reviewDAO.addReview(new Review(25, 2, null, 4, "Ngon", null));
+        assertEquals(1, reviewDAO.getReviews(25).size());
+        assertEquals(4.0, reviewDAO.getAverageRating(25), 0.001);
+    }
+
+    @Test
+    void recipesAndIngredients() throws Exception {
+        assertEquals(4, recipeDAO.findAll().size());
+        assertEquals(1, recipeDAO.search("canh").size());
         assertEquals(6, recipeDAO.getIngredients(1).size());
-        List<String> titles = recipeDAO.searchRecipes("canh").stream().map(r -> r.title()).toList();
-        assertEquals(List.of("Canh chua cá basa"), titles);
+        assertEquals(3, recipeDAO.findByProduct(25).size());      // nước mắm is in 3 recipes
     }
 }

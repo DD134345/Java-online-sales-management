@@ -5,7 +5,7 @@
 
     <groupId>freshlink</groupId>
     <artifactId>freshlink-controller</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.0</version>
     <packaging>jar</packaging>
     <name>FreshLink - Controller tier</name>
 
@@ -15,11 +15,11 @@
     </properties>
 
     <dependencies>
-        <!-- The Database tier. Build it first: mvn -f Database/pom.xml install -->
+        <!-- The tier below: Database -->
         <dependency>
             <groupId>freshlink</groupId>
             <artifactId>freshlink-database</artifactId>
-            <version>1.0-SNAPSHOT</version>
+            <version>1.0</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

@@ -1,13 +1,16 @@
 -- FreshLink sample data. Run after schema.sql.
--- Demo accounts: admin / Admin@123, lan.nguyen / Fresh@123, minh.tran / Fresh@123, hoa.le / Fresh@123
+-- Demo accounts: admin / Admin@123, lan.nguyen / Fresh@123, minh.tran / Fresh@123, hoa.le / Fresh@123,
+--                shipper1 / Ship@123, shipper2 / Ship@123
 
 
--- Users (ids 1-4)
+-- Users (ids 1-6)
 INSERT INTO users (username, password_hash, password_salt, full_name, email, phone, role) VALUES
 ('admin',      'e6a2db3bc2db60eea0ccb1c6917e84cc28ec9c899c6b81997f0f45ffd8c083c1', 'a1f3c9e27b4d8e60f2a5b7c913d4e6f8', 'Quản trị FreshLink', 'admin@freshlink.vn',  '0900000001', 'ADMIN'),
 ('lan.nguyen', '6ad702fe84d80da8538d7139309e4a0312587c73057d554f625e5baf124994e5', '5c2e8a1b9d7f3e4a6b0c2d8e1f9a3b7c', 'Nguyễn Thị Lan',     'lan.nguyen@gmail.com', '0912345678', 'CUSTOMER'),
 ('minh.tran',  '0f491764618c36274d6668381847163a8be4af851ab00f7e4c99f48a2f042406', '9e7d5c3b1a2f4e6d8c0b9a7e5d3c1b2f', 'Trần Văn Minh',      'minh.tran@gmail.com',  '0987654321', 'CUSTOMER'),
-('hoa.le',     '384c96f6fb395d5d325a2b101ac49f04193642a1daffe1110ab70da367dd3cc9', '2b4d6f8a0c1e3a5b7d9f0e2c4a6b8d0f', 'Lê Thị Hoa',         NULL,                   '0933221100', 'CUSTOMER');
+('hoa.le',     '384c96f6fb395d5d325a2b101ac49f04193642a1daffe1110ab70da367dd3cc9', '2b4d6f8a0c1e3a5b7d9f0e2c4a6b8d0f', 'Lê Thị Hoa',         NULL,                   '0933221100', 'CUSTOMER'),
+('shipper1',   '999cd4728a6d194027ce9905ca3e55e6021bd78da461082d7de658bd705e6ef0', '7c1e9a3f5b2d4c6e8a0f1b3d5e7c9a2b', 'Lê Văn Giao',        NULL,                   '0901000004', 'SHIPPER'),
+('shipper2',   '3de3bb4dea2d62e71dc543663447ac9aaa5fa3db64d2060a632d123be4c34c3c', '3e5a7c9b1d2f4a6c8e0b2d4f6a8c1e3b', 'Phạm Văn Tài',       NULL,                   '0901000005', 'SHIPPER');
 
 INSERT INTO addresses (user_id, receiver_name, phone, street, ward, district, city, is_default) VALUES
 (2, 'Nguyễn Thị Lan', '0912345678', '25 Nguyễn Thị Thập',       'Phường Tân Phú',       'Quận 7',         'TP. Hồ Chí Minh', true),
@@ -90,21 +93,24 @@ INSERT INTO vouchers (code, description, discount_type, discount_value, min_orde
 ('VIP100K',    'Giảm 100.000đ cho đơn từ 500.000đ (đã hết lượt)', 'FIXED', 100000, 500000, NULL, '2026-01-01 00:00', '2027-12-31 23:59',    5, 5, true);
 
 -- ----------------------------------------------------------------------------
--- Orders (ids 1-5). total = subtotal - discount_amount + shipping_fee
+-- Orders (ids 1-6). total = subtotal - discount + shipping_fee
 -- Shipping rule used in the data: free from 300.000đ, otherwise 15.000đ.
+-- Orders 3, 4 and 6 are still running, so their dates are relative to today.
 -- ----------------------------------------------------------------------------
 INSERT INTO orders (user_id, receiver_name, receiver_phone, delivery_address, delivery_date, delivery_slot, voucher_id,
-                    subtotal, discount, shipping_fee, total, payment_method, payment_status, status, note, created_at) VALUES
+                    subtotal, discount, shipping_fee, total, payment_method, payment_status, status, note, shipper_id, created_at) VALUES
 (2, 'Nguyễn Thị Lan', '0912345678', '25 Nguyễn Thị Thập, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh', '2026-10-20', '08:00-10:00', 1,
-    349800, 50000,     0, 299800, 'MOMO',      'PAID',     'DELIVERED', 'Gọi trước khi giao', '2026-10-19 20:15'),
+    349800, 50000,     0, 299800, 'MOMO',      'PAID',     'DELIVERED', 'Gọi trước khi giao', 5, '2026-10-19 20:15'),
 (3, 'Trần Văn Minh',  '0987654321', '88 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh', '2026-10-25', '18:00-20:00', 2,
-    158000, 15800, 15000, 157200, 'COD',       'PAID',     'DELIVERED', NULL, '2026-10-25 09:40'),
-(2, 'Nguyễn Thị Lan', '0912345678', '25 Nguyễn Thị Thập, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh', '2026-11-01', '16:00-18:00', NULL,
-    173000,     0, 15000, 188000, 'BANK_CARD', 'PAID',     'SHIPPING',  NULL, '2026-11-01 10:05'),
-(4, 'Lê Thị Hoa',     '0933221100', 'Lô 3, KDC Mỹ Phước, Phường Mỹ Phước, TX. Bến Cát, Bình Dương', '2026-11-02', '08:00-10:00', NULL,
-     92000,     0, 15000, 107000, 'COD',       'UNPAID',   'PENDING',   'Để hàng ở bảo vệ', '2026-11-01 17:30'),
+    158000, 15800, 15000, 157200, 'COD',       'PAID',     'DELIVERED', NULL, 6, '2026-10-25 09:40'),
+(2, 'Nguyễn Thị Lan', '0912345678', '25 Nguyễn Thị Thập, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh', CURRENT_DATE, '16:00-18:00', NULL,
+    173000,     0, 15000, 188000, 'BANK_CARD', 'PAID',     'SHIPPING',  NULL, 5, NOW() - INTERVAL '1 day'),
+(4, 'Lê Thị Hoa',     '0933221100', 'Lô 3, KDC Mỹ Phước, Phường Mỹ Phước, TX. Bến Cát, Bình Dương', CURRENT_DATE + 1, '08:00-10:00', NULL,
+     92000,     0, 15000, 107000, 'COD',       'UNPAID',   'PENDING',   'Để hàng ở bảo vệ', NULL, NOW() - INTERVAL '3 hours'),
 (3, 'Trần Văn Minh',  '0987654321', '88 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh', '2026-10-28', '10:00-12:00', NULL,
-     65000,     0, 15000,  80000, 'ZALOPAY',   'REFUNDED', 'CANCELLED', NULL, '2026-10-27 21:00');
+     65000,     0, 15000,  80000, 'ZALOPAY',   'REFUNDED', 'CANCELLED', NULL, NULL, '2026-10-27 21:00'),
+(2, 'Nguyễn Văn Hùng', '0912000111', '12 Lê Văn Việt, Phường Hiệp Phú, TP. Thủ Đức, TP. Hồ Chí Minh', CURRENT_DATE + 1, '10:00-12:00', NULL,
+    107000,     0, 15000, 122000, 'COD',       'UNPAID',   'CONFIRMED', NULL, 5, NOW() - INTERVAL '5 hours');
 
 INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) VALUES
 (1,  1, 'Ba rọi heo',   45900, 2),
@@ -120,7 +126,9 @@ INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantit
 (4,  8, 'Trứng gà ta',  38000, 1),
 (4, 10, 'Rau muống',     12000, 2),
 (4, 30, 'Nước suối',   5000, 6),
-(5, 32, 'Bánh quy bơ',    65000, 1);
+(5, 32, 'Bánh quy bơ',    65000, 1),
+(6,  2, 'Sườn non heo',   69000, 1),
+(6,  8, 'Trứng gà ta',    38000, 1);
 
 INSERT INTO order_tracking (order_id, status, note, created_at) VALUES
 (1, 'PENDING',   'Đơn hàng đã được đặt',              '2026-10-19 20:15'),
@@ -133,13 +141,15 @@ INSERT INTO order_tracking (order_id, status, note, created_at) VALUES
 (2, 'PACKING',   'Đang soạn hàng',                    '2026-10-25 17:20'),
 (2, 'SHIPPING',  'Nhân viên giao hàng đang trên đường', '2026-10-25 18:05'),
 (2, 'DELIVERED', 'Giao hàng thành công, đã thu tiền',  '2026-10-25 18:45'),
-(3, 'PENDING',   'Đơn hàng đã được đặt',              '2026-11-01 10:05'),
-(3, 'CONFIRMED', 'Cửa hàng đã xác nhận',              '2026-11-01 10:20'),
-(3, 'PACKING',   'Đang soạn hàng',                    '2026-11-01 15:10'),
-(3, 'SHIPPING',  'Nhân viên giao hàng đang trên đường', '2026-11-01 16:02'),
-(4, 'PENDING',   'Đơn hàng đã được đặt',              '2026-11-01 17:30'),
+(3, 'PENDING',   'Đơn hàng đã được đặt',              NOW() - INTERVAL '1 day'),
+(3, 'CONFIRMED', 'Cửa hàng đã xác nhận',              NOW() - INTERVAL '23 hours'),
+(3, 'PACKING',   'Đang soạn hàng',                    NOW() - INTERVAL '3 hours'),
+(3, 'SHIPPING',  'Nhân viên giao hàng đang trên đường', NOW() - INTERVAL '1 hour'),
+(4, 'PENDING',   'Đơn hàng đã được đặt',              NOW() - INTERVAL '3 hours'),
 (5, 'PENDING',   'Đơn hàng đã được đặt',              '2026-10-27 21:00'),
-(5, 'CANCELLED', 'Khách hủy đơn, đã hoàn tiền ZaloPay', '2026-10-28 07:45');
+(5, 'CANCELLED', 'Khách hủy đơn, đã hoàn tiền ZaloPay', '2026-10-28 07:45'),
+(6, 'PENDING',   'Đơn hàng đã được đặt',              NOW() - INTERVAL '5 hours'),
+(6, 'CONFIRMED', 'Cửa hàng đã xác nhận',              NOW() - INTERVAL '4 hours');
 
 
 -- Reviews (only for products in DELIVERED orders)

@@ -9,148 +9,158 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.List;
 
-/** SQL for the users and addresses tables. */
-public class UserDAO {
+/** SQL for the tables users and addresses. */
+public class UserDAO implements DAO<User>, Searchable<User> {
 
-    // ===================== Users =====================
+    // ===================== users =====================
 
-    /** Used for login. Returns null if the username does not exist. */
-    public User getUserByUsername(String username) throws SQLException {
-        String sql = "SELECT * FROM users WHERE LOWER(username) = LOWER(?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, username);
-            ResultSet rs = ps.executeQuery();
-            return rs.next() ? toUser(rs) : null;
-        }
+    @Override
+    public User findById(int id) throws SQLException {
+        ArrayList<User> list = query("SELECT * FROM users WHERE user_id = ?", id);
+        return list.isEmpty() ? null : list.get(0);
     }
 
-    public User getUserById(int userId) throws SQLException {
-        String sql = "SELECT * FROM users WHERE user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
-            ResultSet rs = ps.executeQuery();
-            return rs.next() ? toUser(rs) : null;
-        }
+    @Override
+    public ArrayList<User> findAll() throws SQLException {
+        return query("SELECT * FROM users ORDER BY role, user_id", null);
     }
 
-    public List<User> getAllUsers() throws SQLException {
-        String sql = "SELECT * FROM users ORDER BY user_id";
-        List<User> users = new ArrayList<>();
+    /** Users whose username, name or phone contains the keyword. */
+    @Override
+    public ArrayList<User> search(String keyword) throws SQLException {
+        String sql = "SELECT * FROM users WHERE username ILIKE ? OR full_name ILIKE ? OR phone LIKE ? "
+                + "ORDER BY role, user_id";
+        String like = "%" + keyword.trim() + "%";
+        ArrayList<User> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, like);
+            ps.setString(2, like);
+            ps.setString(3, like);
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
-                users.add(toUser(rs));
+                list.add(toUser(rs));
             }
         }
-        return users;
+        return list;
     }
 
-    /** Registers a new account and returns its new user_id. */
-    public int addUser(User user) throws SQLException {
+    public User findByUsername(String username) throws SQLException {
+        ArrayList<User> list = query("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", username.trim());
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    /** All users with one role, e.g. "SHIPPER". */
+    public ArrayList<User> findByRole(String role) throws SQLException {
+        return query("SELECT * FROM users WHERE role = ? AND active ORDER BY full_name", role);
+    }
+
+    public boolean phoneExists(String phone) throws SQLException {
+        return !query("SELECT * FROM users WHERE phone = ?", phone).isEmpty();
+    }
+
+    /** Saves a new user and returns its new id. The role comes from the subclass of the object. */
+    public int insert(User user) throws SQLException {
         String sql = "INSERT INTO users (username, password_hash, password_salt, full_name, email, phone, role) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING user_id";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, user.username());
-            ps.setString(2, user.passwordHash());
-            ps.setString(3, user.passwordSalt());
-            ps.setString(4, user.fullName());
-            ps.setString(5, user.email());
-            ps.setString(6, user.phone());
-            ps.setString(7, user.role() == null ? "CUSTOMER" : user.role());
+            ps.setString(1, user.getUsername());
+            ps.setString(2, user.getPasswordHash());
+            ps.setString(3, user.getPasswordSalt());
+            ps.setString(4, user.getFullName());
+            ps.setString(5, user.getEmail());
+            ps.setString(6, user.getPhone());
+            ps.setString(7, user.getRole());
             ResultSet rs = ps.executeQuery();
             rs.next();
-            return rs.getInt("user_id");
+            int id = rs.getInt(1);
+            user.setUserId(id);
+            return id;
         }
     }
 
-    /** Updates name, email and phone. */
-    public boolean updateProfile(User user) throws SQLException {
+    public boolean updateProfile(int userId, String fullName, String email, String phone) throws SQLException {
         String sql = "UPDATE users SET full_name = ?, email = ?, phone = ? WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, user.fullName());
-            ps.setString(2, user.email());
-            ps.setString(3, user.phone());
-            ps.setInt(4, user.userId());
-            return ps.executeUpdate() > 0;
+            ps.setString(1, fullName);
+            ps.setString(2, email);
+            ps.setString(3, phone);
+            ps.setInt(4, userId);
+            return ps.executeUpdate() == 1;
         }
     }
 
-    public boolean changePassword(int userId, String newHash, String newSalt) throws SQLException {
+    public boolean changePassword(int userId, String passwordHash, String passwordSalt) throws SQLException {
         String sql = "UPDATE users SET password_hash = ?, password_salt = ? WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, newHash);
-            ps.setString(2, newSalt);
+            ps.setString(1, passwordHash);
+            ps.setString(2, passwordSalt);
             ps.setInt(3, userId);
-            return ps.executeUpdate() > 0;
+            return ps.executeUpdate() == 1;
         }
     }
 
-    /** Admin: lock (false) or unlock (true) an account. */
+    /** Locks (false) or unlocks (true) an account. */
     public boolean setActive(int userId, boolean active) throws SQLException {
         String sql = "UPDATE users SET active = ? WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setBoolean(1, active);
             ps.setInt(2, userId);
-            return ps.executeUpdate() > 0;
+            return ps.executeUpdate() == 1;
         }
     }
 
-    // ===================== Addresses =====================
+    // ===================== addresses =====================
 
-    /** All addresses of a customer, the default one first. */
-    public List<Address> getAddresses(int userId) throws SQLException {
+    /** The saved addresses of a customer, the default one first. */
+    public ArrayList<Address> getAddresses(int userId) throws SQLException {
         String sql = "SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, address_id";
-        List<Address> list = new ArrayList<>();
+        ArrayList<Address> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
-                list.add(new Address(rs.getInt("address_id"), rs.getInt("user_id"),
-                        rs.getString("receiver_name"), rs.getString("phone"), rs.getString("street"),
-                        rs.getString("ward"), rs.getString("district"), rs.getString("city"),
-                        rs.getBoolean("is_default")));
+                list.add(new Address(rs.getInt("address_id"), rs.getInt("user_id"), rs.getString("receiver_name"),
+                        rs.getString("phone"), rs.getString("street"), rs.getString("ward"),
+                        rs.getString("district"), rs.getString("city"), rs.getBoolean("is_default")));
             }
         }
         return list;
     }
 
-    /** Adds an address. The first address of a customer becomes the default. Returns the new id. */
     public int addAddress(Address a) throws SQLException {
-        boolean isDefault = a.isDefault() || getAddresses(a.userId()).isEmpty();
-        if (isDefault) {
-            clearDefaultAddress(a.userId());
-        }
         String sql = "INSERT INTO addresses (user_id, receiver_name, phone, street, ward, district, city, is_default) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING address_id";
+        int id;
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, a.userId());
-            ps.setString(2, a.receiverName());
-            ps.setString(3, a.phone());
-            ps.setString(4, a.street());
-            ps.setString(5, a.ward());
-            ps.setString(6, a.district());
-            ps.setString(7, a.city());
-            ps.setBoolean(8, isDefault);
+            ps.setInt(1, a.getUserId());
+            ps.setString(2, a.getReceiverName());
+            ps.setString(3, a.getPhone());
+            ps.setString(4, a.getStreet());
+            ps.setString(5, a.getWard());
+            ps.setString(6, a.getDistrict());
+            ps.setString(7, a.getCity());
+            ps.setBoolean(8, false);
             ResultSet rs = ps.executeQuery();
             rs.next();
-            return rs.getInt("address_id");
+            id = rs.getInt(1);
         }
+        if (a.isDefault()) {
+            setDefaultAddress(a.getUserId(), id);
+        }
+        return id;
     }
 
+    /** Makes one address the default and all other addresses of the user not default. */
     public boolean setDefaultAddress(int userId, int addressId) throws SQLException {
-        clearDefaultAddress(userId);
-        String sql = "UPDATE addresses SET is_default = TRUE WHERE address_id = ? AND user_id = ?";
+        String sql = "UPDATE addresses SET is_default = (address_id = ?) WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, addressId);
@@ -159,29 +169,39 @@ public class UserDAO {
         }
     }
 
+    /** Deletes an address; userId makes sure a user can only delete his or her own address. */
     public boolean deleteAddress(int userId, int addressId) throws SQLException {
         String sql = "DELETE FROM addresses WHERE address_id = ? AND user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, addressId);
             ps.setInt(2, userId);
-            return ps.executeUpdate() > 0;
+            return ps.executeUpdate() == 1;
         }
     }
 
-    private void clearDefaultAddress(int userId) throws SQLException {
-        String sql = "UPDATE addresses SET is_default = FALSE WHERE user_id = ?";
+    // ===================== helpers =====================
+
+    /** Runs a SELECT on users with zero or one parameter. */
+    private ArrayList<User> query(String sql, Object param) throws SQLException {
+        ArrayList<User> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
-            ps.executeUpdate();
+            if (param != null) {
+                ps.setObject(1, param);
+            }
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                list.add(toUser(rs));
+            }
         }
+        return list;
     }
 
-    private User toUser(ResultSet rs) throws SQLException {
-        return new User(rs.getInt("user_id"), rs.getString("username"), rs.getString("password_hash"),
-                rs.getString("password_salt"), rs.getString("full_name"), rs.getString("email"),
-                rs.getString("phone"), rs.getString("role"), rs.getBoolean("active"),
-                rs.getTimestamp("created_at").toLocalDateTime());
+    /** One row of users -> a Customer, Admin or Shipper object (depends on the role column). */
+    private static User toUser(ResultSet rs) throws SQLException {
+        return User.create(rs.getString("role"), rs.getInt("user_id"), rs.getString("username"),
+                rs.getString("password_hash"), rs.getString("password_salt"), rs.getString("full_name"),
+                rs.getString("email"), rs.getString("phone"), rs.getBoolean("active"));
     }
 }
