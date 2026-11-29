@@ -18,4 +18,4 @@ It holds the business rules and is the only tier the GUI talks to. It calls the 
 | `ShopException` | our own exception; its message is shown to the user |
 | `Format` | money and dates: `45.900₫`, `28/11/2026` |
 
-Tests: `mvn -f Controller/pom.xml test` (18 tests, needs the Database tier installed: `mvn -f Database/pom.xml install`).
+Tests: `mvn -f Controller/pom.xml test` (20 tests: ControllerTest 18 + PasswordUtilTest 2, needs the Database tier installed: `mvn -f Database/pom.xml install`).

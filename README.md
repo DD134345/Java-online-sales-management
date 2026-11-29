@@ -23,7 +23,7 @@ All money is in Vietnamese đồng (VND).
 | GUI | Swing |
 | Database | PostgreSQL 15/16, plain JDBC (`PreparedStatement`), SQL written by hand, no ORM |
 | Build | Maven (one module per tier) |
-| Tests | JUnit 5 (32 tests on a separate test database) |
+| Tests | JUnit 5 (34 tests on a separate test database) |
 | Architecture | MVC 3-tier: **UI/UX → Controller → Database** |
 
 ## Project structure
@@ -78,11 +78,12 @@ Vouchers to try: `FRESH50K` (50.000đ off from 300.000đ), `TUOINGON10` (10%, ma
 ## Tests
 
 ```
-mvn install          # runs all 32 tests (needs the database freshlink_test)
+mvn install          # runs all 34 tests (needs the database freshlink_test)
 ```
 
 * `Database/src/test/.../DatabaseTest.java` – 13 tests of the DAO classes (transaction, rollback, stock, …)
 * `Controller/src/test/.../ControllerTest.java` – 18 tests of the business rules (login, cart, checkout, roles, …)
+* `Controller/src/test/.../PasswordUtilTest.java` – 2 tests of the password hashing
 * `UI/UX/src/test/.../TierRuleTest.java` – the GUI does not use the Database tier
 
 ## Main functions
