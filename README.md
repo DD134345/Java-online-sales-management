@@ -51,6 +51,9 @@ Needed: **JDK 21**, **Maven 3.9+**, **PostgreSQL 15 or 16**.
    ```
 2. Copy `Database/src/main/resources/db.properties.example` to `db.properties` (same folder) and write your
    PostgreSQL password into it. `db.properties` is in `.gitignore`, so the password is never committed.
+   This file is used by the tests and the command-line commands. It is **not** packed into `FreshLink.jar`
+   (so the password never ends up in the program), which is why the application asks for the password
+   once more on its first start, as described below.
 3. Build and start:
    ```
    mvn install -DskipTests
