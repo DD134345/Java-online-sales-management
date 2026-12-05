@@ -112,8 +112,17 @@ public class CartController {
             if (v == null) {
                 throw new ShopException("Mã " + code.trim().toUpperCase() + " không tồn tại");
             }
-            String error = v.check(getVoucherBase(items));
+            long base = getVoucherBase(items);
+            String error = v.check(base);
             if (error != null) {
+                // The whole cart would be enough: the voucher fails only because clearance products do not count.
+                if (base < getSubtotal(items) && v.check(getSubtotal(items)) == null) {
+                    if (base == 0) {
+                        throw new ShopException("Hàng xả kho không áp dụng mã giảm giá");
+                    }
+                    throw new ShopException("Hàng xả kho không tính: còn " + Format.money(base)
+                            + ", cần từ " + Format.money(v.getMinOrderValue()));
+                }
                 throw new ShopException(error);
             }
             return v;
