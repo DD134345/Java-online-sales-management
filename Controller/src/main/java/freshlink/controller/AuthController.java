@@ -99,11 +99,7 @@ public class AuthController {
         if (fullName.isBlank()) {
             throw new ShopException("Vui lòng nhập họ tên");
         }
-        // phone rule: "0" followed by exactly 9 digits
-        // "Số điện thoại phải có 10 số và bắt đầu bằng 0" = "phone must have 10 digits and start with 0"
-        if (!phone.matches("0\\d{9}")) {
-            throw new ShopException("Số điện thoại phải có 10 số và bắt đầu bằng 0");
-        }
+        checkPhone(phone);
         // e-mail is optional; if given it must look like text@text.text
         // "Email không hợp lệ" = "e-mail is not valid"
         if (!email.isBlank() && !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
@@ -143,11 +139,8 @@ public class AuthController {
      *                       the rules, or the database cannot be reached
      */
     public void changePassword(String oldPassword, String newPassword, String confirm) throws ShopException {
-        User user = Session.getUser();
-        // "Vui lòng đăng nhập" = "please log in"
-        if (user == null) {
-            throw new ShopException("Vui lòng đăng nhập");
-        }
+        // throws "Vui lòng đăng nhập" (= "please log in") when nobody is logged in
+        User user = Session.requireLogin();
         // the user must prove that he or she knows the current password
         // "Mật khẩu hiện tại không đúng" = "the current password is wrong"
         if (!PasswordUtil.check(oldPassword, user.getPasswordHash(), user.getPasswordSalt())) {
@@ -182,6 +175,20 @@ public class AuthController {
         // "Hai mật khẩu không giống nhau" = "the two passwords are not the same"
         if (!password.equals(confirm)) {
             throw new ShopException("Hai mật khẩu không giống nhau");
+        }
+    }
+
+    /**
+     * The phone rule of the shop: "0" followed by exactly 9 digits.
+     * Package-private so that AccountController (profile, address book) uses the same rule.
+     *
+     * @param phone the phone number typed by the user
+     * @throws ShopException "Số điện thoại phải có 10 số và bắt đầu bằng 0"
+     *                       (= "phone must have 10 digits and start with 0")
+     */
+    static void checkPhone(String phone) throws ShopException {
+        if (!phone.matches("0\\d{9}")) {
+            throw new ShopException("Số điện thoại phải có 10 số và bắt đầu bằng 0");
         }
     }
 }

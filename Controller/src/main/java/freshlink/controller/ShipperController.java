@@ -108,13 +108,9 @@ public class ShipperController {
             // "please enter the reason"
             throw new ShopException("Vui lòng nhập lý do");
         }
-        try {
-            // CANCELLED: OrderDAO puts the products back into stock and refunds a paid order
-            // "Giao thất bại: ..." = "delivery failed: ..."
-            orderDAO.updateStatus(order, OrderStatus.CANCELLED, "Giao thất bại: " + reason.trim());
-        } catch (SQLException e) {
-            throw ShopException.database(e);
-        }
+        // CANCELLED: OrderDAO puts the products back into stock and refunds a paid order
+        // "Giao thất bại: ..." = "delivery failed: ..."
+        change(order, OrderStatus.CANCELLED, "Giao thất bại: " + reason.trim());
     }
 
     /**

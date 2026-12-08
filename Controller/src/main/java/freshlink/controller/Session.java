@@ -45,29 +45,33 @@ public class Session {
         currentUser = user;
     }
 
-    /**
-     * @return true if somebody is logged in
-     */
-    public static boolean isLoggedIn() {
-        return currentUser != null;
-    }
-
     /** Forgets the logged-in user (used by the "log out" button). */
     public static void logout() {
         currentUser = null;
     }
 
     /**
-     * The id of the user, or an exception if nobody is logged in.
+     * The logged-in user, or an exception if nobody is logged in.
+     * Every Controller method that needs a user starts with this check.
+     *
+     * @return the logged-in user
+     * @throws ShopException "Vui lòng đăng nhập" (= "please log in") when nobody is logged in
+     */
+    static User requireLogin() throws ShopException {
+        if (currentUser == null) {
+            throw new ShopException("Vui lòng đăng nhập");
+        }
+        return currentUser;
+    }
+
+    /**
+     * The id of the logged-in user.
      *
      * @return users.user_id of the logged-in user
      * @throws ShopException "Vui lòng đăng nhập" (= "please log in") when nobody is logged in
      */
     static int userId() throws ShopException {
-        if (currentUser == null) {
-            throw new ShopException("Vui lòng đăng nhập");
-        }
-        return currentUser.getUserId();
+        return requireLogin().getUserId();
     }
 
     /**

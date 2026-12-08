@@ -372,6 +372,21 @@ public class UI {
     }
 
     /**
+     * Shows a form (a panel of labels and text boxes) in a modal OK / Cancel dialog.
+     * The screens call it in a loop, so the form opens again after an error and the user can fix it:
+     * {@code while (UI.showForm(this, form, "...")) { try { save; return; } catch (ShopException e) { ... } }}
+     *
+     * @param parent the window the dialog is centered on
+     * @param form   the panel with the input fields
+     * @param title  the title of the dialog
+     * @return true if the user pressed OK, false for Cancel or closing the dialog
+     */
+    public static boolean showForm(Component parent, JComponent form, String title) {
+        return JOptionPane.showConfirmDialog(parent, form, title, JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+    }
+
+    /**
      * Reads a whole number from a text box; empty = the default value.
      * Dots and commas are removed first, so "50.000" and "50,000" both give 50000.
      *

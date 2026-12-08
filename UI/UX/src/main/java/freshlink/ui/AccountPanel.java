@@ -9,7 +9,6 @@ import freshlink.database.model.User;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTable;
@@ -237,8 +236,7 @@ public class AccountPanel extends JPanel implements Refreshable {
         form.add(isDefault, g);
         // OK / Cancel dialog "Thêm địa chỉ giao hàng" (add delivery address);
         // the loop shows the form again after an error so the user can fix it
-        while (JOptionPane.showConfirmDialog(parent, form, "Thêm địa chỉ giao hàng",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        while (UI.showForm(parent, form, "Thêm địa chỉ giao hàng")) {
             try {
                 // the Controller validates (required fields, phone format) and saves
                 new AccountController().addAddress(name.getText(), phone.getText().trim(), street.getText(),

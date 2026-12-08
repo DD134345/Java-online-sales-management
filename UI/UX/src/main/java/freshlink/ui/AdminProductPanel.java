@@ -203,8 +203,7 @@ public class AdminProductPanel extends JPanel implements Refreshable {
         // dialog title: "Thêm sản phẩm" (add product) or "Sửa sản phẩm" (edit product)
         String title = p == null ? "Thêm sản phẩm" : "Sửa sản phẩm";
         // OK / Cancel; after an error the form is shown again with the typed values
-        while (JOptionPane.showConfirmDialog(this, form, title, JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        while (UI.showForm(this, form, title)) {
             try {
                 Category c = (Category) categoryBox.getSelectedItem();
                 // empty sale price -> 0 -> null (not on sale)
