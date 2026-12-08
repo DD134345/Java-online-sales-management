@@ -8,7 +8,6 @@ import freshlink.database.model.Voucher;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -30,7 +29,7 @@ import java.util.ArrayList;
  *
  * Swing / Java concepts shown:
  * - extends JPanel and implements the interface Refreshable;
- * - a form built with GridBagLayout and shown inside JOptionPane.showConfirmDialog (a modal dialog);
+ * - a form built with GridBagLayout and shown in a modal OK / Cancel dialog (UI.showForm);
  * - a while loop that re-opens the form until the input is valid or the admin presses Cancel;
  * - catching two kinds of exceptions: DateTimeParseException (bad date text) and ShopException.
  */
@@ -138,8 +137,7 @@ public class AdminVoucherPanel extends JPanel implements Refreshable {
         }
         // show the form in an OK / Cancel dialog ("Thêm mã giảm giá" = add discount code);
         // the loop runs again after an error, so the admin can correct the input
-        while (JOptionPane.showConfirmDialog(this, form, "Thêm mã giảm giá", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        while (UI.showForm(this, form, "Thêm mã giảm giá")) {
             try {
                 // empty "max" and "uses" boxes give 0, which is turned into null (no limit) below
                 long max = UI.number(maxDiscount.getText(), 0);

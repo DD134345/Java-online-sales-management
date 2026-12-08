@@ -33,20 +33,14 @@ public class AccountController {
      *                       account, or no database
      */
     public void updateProfile(String fullName, String email, String phone) throws ShopException {
-        User user = Session.getUser();
-        // "Vui lòng đăng nhập" = "please log in"
-        if (user == null) {
-            throw new ShopException("Vui lòng đăng nhập");
-        }
+        // throws "Vui lòng đăng nhập" (= "please log in") when nobody is logged in
+        User user = Session.requireLogin();
         // "Vui lòng nhập họ tên" = "please enter your full name"
         if (fullName.isBlank()) {
             throw new ShopException("Vui lòng nhập họ tên");
         }
         // same phone rule as in sign-up: "0" + 9 digits
-        // "Số điện thoại phải có 10 số và bắt đầu bằng 0" = "phone must have 10 digits and start with 0"
-        if (!phone.matches("0\\d{9}")) {
-            throw new ShopException("Số điện thoại phải có 10 số và bắt đầu bằng 0");
-        }
+        AuthController.checkPhone(phone);
         try {
             // only if the phone was changed: it must not belong to another account
             // "Số điện thoại đã được đăng ký" = "this phone number is already registered"
@@ -100,10 +94,7 @@ public class AccountController {
         if (receiverName.isBlank() || street.isBlank() || ward.isBlank() || district.isBlank() || city.isBlank()) {
             throw new ShopException("Vui lòng nhập đủ người nhận, số nhà/đường, phường, quận và tỉnh/thành");
         }
-        // "Số điện thoại phải có 10 số và bắt đầu bằng 0" = "phone must have 10 digits and start with 0"
-        if (!phone.matches("0\\d{9}")) {
-            throw new ShopException("Số điện thoại phải có 10 số và bắt đầu bằng 0");
-        }
+        AuthController.checkPhone(phone);
         try {
             // the first address is always the default one
             boolean isDefault = makeDefault || userDAO.getAddresses(Session.userId()).isEmpty();
